@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { createScenePipeline, ROLE_IDS, ANGLES } = require('./llmPipeline');
 const { rolePrompts } = require('./roleConfig');
 
-function scene() {
+function analysis() {
   return {
     description: 'A woman high-fives a dog on a sandy beach beside the ocean at sunset.',
     keywords: ['dog', 'beach', 'high-five'],
@@ -12,100 +12,115 @@ function scene() {
       { en: 'Dog', zh: '狗' }, { en: 'beach', zh: '海滩' },
       { en: 'high-five', zh: '击掌' }, { en: 'Person', zh: '人' },
     ],
+    roleReplies: Object.fromEntries(ROLE_IDS.map(role => [role, ANGLES.map(angle => ({
+      angle, description: `${role} reacts to the ${angle} in this beach scene.`,
+    }))])),
   };
 }
-function replies() {
-  return Object.fromEntries(ROLE_IDS.map(role => [role, ANGLES.map(angle => ({
-    angle, description: `${role} reacts to the ${angle} in this beach scene.`,
-  }))]));
-}
-function setup(outputs = [scene(), replies()]) {
+function setup(output = analysis(), choiceOverrides = {}) {
   const requests = [];
   const client = { chat: { completions: { create: async options => {
     requests.push(options);
-    const output = outputs[requests.length - 1];
     if (output instanceof Error) throw output;
     return { choices: [{ finish_reason: 'stop', message: {
       content: typeof output === 'string' ? output : JSON.stringify(output),
-    } }] };
+    }, ...choiceOverrides }] };
   } } } };
   return {
     requests,
-    analyze: createScenePipeline({ client, visionModel: 'vision-test', textModel: 'text-test' }),
+    analyze: createScenePipeline({ client, visionModel: 'vision-test' }),
   };
 }
 const image = 'data:image/jpeg;base64,example';
 const detections = [{ keyword: 'Dog' }, { keyword: 'Person' }];
 
-test('one image request and one text request produce all translations and 15 replies', async () => {
-  const { requests, analyze } = setup();
+test('exactly one image request returns the same scene, translations, and all 15 role replies', async () => {
+  const expected = analysis();
+  const { requests, analyze } = setup(expected);
   const result = await analyze(image, detections);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 1);
   assert.equal(requests[0].model, 'vision-test');
-  assert.equal(requests[0].messages[0].content[1].image_url.url, image);
-  assert.equal(requests[0].messages[0].content[1].image_url.detail, 'low');
-  assert.equal(requests[1].model, 'text-test');
-  assert.equal(typeof requests[1].messages[0].content, 'string');
-  assert.ok(!JSON.stringify(requests[1]).includes(image));
-  assert.ok(requests[1].messages[0].content.includes(result.description));
+  const images = requests[0].messages.flatMap(message => message.content).filter(part => part.type === 'image_url');
+  assert.equal(images.length, 1);
+  assert.equal(images[0].image_url.url, image);
+  assert.equal(images[0].image_url.detail, 'low');
+  assert.equal(requests[0].response_format.type, 'json_schema');
+  assert.equal(requests[0].response_format.json_schema.strict, true);
+  assert.deepEqual(result, expected);
   assert.equal(Object.values(result.roleReplies).flat().length, 15);
-  for (const request of requests) {
-    assert.equal(request.response_format.type, 'json_schema');
-    assert.equal(request.response_format.json_schema.strict, true);
-  }
+});
+
+test('the combined request retains every original role instruction and example', async () => {
+  const { requests, analyze } = setup();
+  await analyze(image, detections);
+  const prompt = requests[0].messages[0].content[0].text;
   for (const role of ROLE_IDS) {
-    const prompt = requests[1].messages[0].content;
     const config = rolePrompts[role];
     for (const original of [config.style, ...config.requirements, config.example]) {
       assert.ok(prompt.includes(original));
     }
   }
+  assert.ok(prompt.includes('1-2 sentences max'));
 });
 
-test('malformed first JSON fails after one request without repair or retries', async () => {
-  const { requests, analyze } = setup(['```json\n{}\n```']);
+test('malformed JSON fails after one request without a repair call', async () => {
+  const { requests, analyze } = setup('```json\n{}\n```');
   await assert.rejects(analyze(image, detections), /不是合法 JSON/);
   assert.equal(requests.length, 1);
 });
 
-test('missing translations fail before the second request', async () => {
-  const incomplete = scene(); incomplete.translations = [];
-  const { requests, analyze } = setup([incomplete]);
+test('missing translations are rejected without an extra translation call', async () => {
+  const incomplete = analysis(); incomplete.translations = [];
+  const { requests, analyze } = setup(incomplete);
   await assert.rejects(analyze(image, detections), /缺少关键词翻译/);
   assert.equal(requests.length, 1);
 });
 
-test('malformed second JSON fails at two requests without a third repair call', async () => {
-  const { requests, analyze } = setup([scene(), 'not JSON']);
-  await assert.rejects(analyze(image, detections), /不是合法 JSON/);
-  assert.equal(requests.length, 2);
-});
-
-test('rejects a missing role or an incomplete set of replies', async () => {
-  for (const invalid of [(() => { const x = replies(); delete x.Robot; return x; })(),
-    (() => { const x = replies(); x.Robot.pop(); return x; })()]) {
-    const { requests, analyze } = setup([scene(), invalid]);
+test('missing roles and incomplete reply sets are still rejected', async () => {
+  for (const invalid of [
+    (() => { const x = analysis(); delete x.roleReplies.Robot; return x; })(),
+    (() => { const x = analysis(); x.roleReplies.Robot.pop(); return x; })(),
+  ]) {
+    const { requests, analyze } = setup(invalid);
     await assert.rejects(analyze(image, detections));
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 1);
   }
 });
 
-test('rejects duplicate angles, duplicate replies, and unexpected JSON fields', async () => {
+test('duplicate angles, duplicate replies, and unexpected JSON fields are still rejected', async () => {
   const invalids = [
-    (() => { const x = replies(); x.Robot[1].angle = 'action'; return x; })(),
-    (() => { const x = replies(); x.Robot[1].description = x.Robot[0].description; return x; })(),
-    (() => { const x = replies(); x.FunnyBone[0].extra = 'unexpected'; return x; })(),
+    (() => { const x = analysis(); x.roleReplies.Robot[1].angle = 'action'; return x; })(),
+    (() => { const x = analysis(); x.roleReplies.Robot[1].description = x.roleReplies.Robot[0].description; return x; })(),
+    (() => { const x = analysis(); x.roleReplies.FunnyBone[0].extra = 'unexpected'; return x; })(),
+    (() => { const x = analysis(); x.extra = 'unexpected'; return x; })(),
   ];
   for (const invalid of invalids) {
-    const { requests, analyze } = setup([scene(), invalid]);
+    const { requests, analyze } = setup(invalid);
     await assert.rejects(analyze(image, detections));
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 1);
   }
 });
 
-test('works with no AWS detections; translates the image keywords in the first call', async () => {
+test('a failed provider request is not retried by the pipeline', async () => {
+  const { requests, analyze } = setup(new Error('provider unavailable'));
+  await assert.rejects(analyze(image, detections), /provider unavailable/);
+  assert.equal(requests.length, 1);
+});
+
+test('refused and truncated responses fail clearly without additional calls', async () => {
+  for (const [overrides, expected] of [
+    [{ finish_reason: 'length' }, /超过输出长度限制/],
+    [{ message: { refusal: 'Cannot comply' } }, /被模型拒绝/],
+  ]) {
+    const { requests, analyze } = setup(analysis(), overrides);
+    await assert.rejects(analyze(image, detections), expected);
+    assert.equal(requests.length, 1);
+  }
+});
+
+test('the image still works with no AWS detections', async () => {
   const { requests, analyze } = setup();
   const result = await analyze(image, []);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 1);
   assert.equal(result.scene, 'Beach');
 });
