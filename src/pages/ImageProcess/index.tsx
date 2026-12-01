@@ -1,44 +1,10 @@
 import { useNavigate } from 'react-router-dom';
-import { useEffect, useCallback, useState, useRef } from 'react';
+import { useEffect, useCallback, useState } from 'react';
 import useImageStore from '../../store/imageStore';
 import { analyzeImage } from '../../services/visionService';
 import { AutoImageAnnotation } from '../../components/AutoImageAnnotation';
-import { Role } from '../../types';
+import { Role, VisionAnalysisResult } from '../../types';
 import styles from './index.module.css';
-
-interface VisionAnalysisResult {
-  description: string;
-  keywords: string[];
-  scene: string;
-  detection?: {
-    location: {
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-    };
-    keyword: string;
-    score: number;
-  }[];
-}
-
-interface AnalysisResult extends VisionAnalysisResult {
-  detection?: {
-    location: {
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-    };
-    keyword: string;
-    score: number;
-  }[];
-}
-
-interface RoleDescription {
-  description: string;
-  role: Role;
-}
 
 const roles: { id: Role; name: string; description: string }[] = [
   { id: 'Robot', name: '机器人', description: '精确的分析系统' },
@@ -48,175 +14,58 @@ const roles: { id: Role; name: string; description: string }[] = [
   { id: 'FunnyBone', name: '幽默者', description: '诙谐有趣的表达' },
 ];
 
-const initialRoleDescriptions: Record<Role, string> = {
-  Robot: '',
-  RealPerson: '',
-  ProProfessor: '',
-  SmallTalker: '',
-  FunnyBone: ''
+const initialReplyIndices: Record<Role, number> = {
+  Robot: 0, RealPerson: 0, ProProfessor: 0, SmallTalker: 0, FunnyBone: 0,
 };
+const angleLabels = { action: '动作与互动', environment: '环境与氛围', detail: '细节与观察' };
 
 const ImageProcess = () => {
   const navigate = useNavigate();
-  const imageData = useImageStore((state) => state.imageData);
-  const clearImageData = useImageStore((state) => state.clearImageData);
-  const [roleDescriptions, setRoleDescriptions] = useState<Record<Role, string>>(initialRoleDescriptions);
+  const imageData = useImageStore(state => state.imageData);
+  const clearImageData = useImageStore(state => state.clearImageData);
   const [selectedRole, setSelectedRole] = useState<Role>('RealPerson');
-  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [replyIndices, setReplyIndices] = useState<Record<Role, number>>(initialReplyIndices);
+  const [analysis, setAnalysis] = useState<VisionAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const isProcessingRef = useRef(false);
-  const imageDataRef = useRef(imageData);
-  const mountedRef = useRef(false);
-
-  // 加载所有角色的描述
-  const loadAllRoleDescriptions = async (keywords: string[], scores: number[]) => {
-    const descriptions: Record<Role, string> = {} as Record<Role, string>;
-    setIsAnalyzing(true);
-
-    try {
-      // 并行请求所有角色的描述
-      const requests = roles.map(role => 
-        fetch('http://localhost:3000/api/switch-role', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            keywords,
-            scores,
-            role: role.id,
-            imageData  // 添加图片数据
-          }),
-        }).then(res => res.json())
-      );
-
-      const results = await Promise.all(requests);
-      
-      // 存储所有角色的描述
-      roles.forEach((role, index) => {
-        descriptions[role.id] = results[index].description || '';
-      });
-
-      setRoleDescriptions(descriptions);
-    } catch (error) {
-      console.error('加载角色描述失败:', error);
-      setError('加载角色描述失败');
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
-
-  // 使用 useEffect 追踪 imageData 的变化
-  useEffect(() => {
-    imageDataRef.current = imageData;
-  }, [imageData]);
 
   useEffect(() => {
-    // 如果已经挂载过，直接返回
-    if (mountedRef.current) {
-      return;
-    }
-    mountedRef.current = true;
-
-    console.log('ImageProcess mounted');
-    console.log('Image data present:', !!imageData);
-    
     if (!imageData) {
-      console.log('No image data, redirecting to home');
       navigate('/');
       return;
     }
-
-    // 当图片数据存在时，自动开始分析
-    const analyzeCurrentImage = async () => {
-      // 如果正在处理中，直接返回
-      if (isProcessingRef.current) {
-        console.log('已有分析任务在进行中，跳过此次分析');
-        return;
-      }
-
-      try {
-        isProcessingRef.current = true;
-        setIsAnalyzing(true);
-        setError(null);
-        console.log('开始分析图片...');
-        const result = await analyzeImage(imageData);
-        // 确保分析的是当前图片
-        if (imageData === imageDataRef.current) {
-          console.log('分析完成:', result);
-          setAnalysis(result);
-          
-          // 获取所有角色的描述
-          if (result.detection) {
-            const keywords = result.detection.map(d => d.keyword);
-            const scores = result.detection.map(d => d.score);
-            await loadAllRoleDescriptions(keywords, scores);
-          }
-        } else {
-          console.log('图片已更改，丢弃旧的分析结果');
-        }
-      } catch (err) {
-        console.error('图片分析失败:', err);
-        const errorMessage = err instanceof Error ? err.message : '图片分析失败';
-        setError(`图片处理出错: ${errorMessage}。请尝试使用其他图片或稍后重试。`);
-      } finally {
-        setIsAnalyzing(false);
-        isProcessingRef.current = false;
-      }
-    };
-
-    analyzeCurrentImage();
-
-    // 清理函数
-    return () => {
-      isProcessingRef.current = false;
-    };
-  }, [imageData, navigate]); // 只在组件挂载和 imageData 变化时执行
+    let cancelled = false;
+    setIsAnalyzing(true);
+    setError(null);
+    setAnalysis(null);
+    setSelectedRole('RealPerson');
+    setReplyIndices({ ...initialReplyIndices });
+    analyzeImage(imageData)
+      .then(result => { if (!cancelled) setAnalysis(result); })
+      .catch(err => {
+        if (!cancelled) setError(err instanceof Error ? err.message : '图片分析失败');
+      })
+      .finally(() => { if (!cancelled) setIsAnalyzing(false); });
+    return () => { cancelled = true; };
+  }, [imageData, navigate]);
 
   const handleBack = useCallback(() => {
-    console.log('Back button clicked');
     clearImageData();
     navigate('/');
   }, [navigate, clearImageData]);
 
   const handleRoleSelect = (role: Role) => {
-    setSelectedRole(role);
-    // 直接从缓存中获取描述
-    if (roleDescriptions[role]) {
-      setAnalysis(prev => prev ? {
-        ...prev,
-        description: roleDescriptions[role]
-      } : null);
-    }
+    if (!isAnalyzing && analysis?.roleReplies) setSelectedRole(role);
   };
-
-  const handleAnalyzeImage = async (role: Role = selectedRole) => {
-    setIsAnalyzing(true);
-    try {
-      // 调用后端API，传入选中的角色
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          image: imageData,
-          role: role,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('分析失败');
-      }
-
-      const result = await response.json();
-      setAnalysis(result);
-    } catch (error) {
-      console.error('分析出错:', error);
-      // 处理错误...
-    } finally {
-      setIsAnalyzing(false);
+  const replies = analysis?.roleReplies?.[selectedRole] || [];
+  const replyIndex = replyIndices[selectedRole];
+  const currentReply = replies[replyIndex];
+  const handleNextReply = () => {
+    if (!isAnalyzing && replies.length > 0) {
+      setReplyIndices(previous => ({
+        ...previous,
+        [selectedRole]: (previous[selectedRole] + 1) % replies.length,
+      }));
     }
   };
 
@@ -290,6 +139,7 @@ const ImageProcess = () => {
               key={role.id}
               className={`${styles.roleButton} ${selectedRole === role.id ? styles.selected : ''}`}
               onClick={() => handleRoleSelect(role.id)}
+              disabled={isAnalyzing || !analysis?.roleReplies}
               title={role.description}
             >
               <div className={styles.roleCircle} />
@@ -308,11 +158,18 @@ const ImageProcess = () => {
         {/* 分析结果显示 */}
         {isAnalyzing ? (
           <div className={styles.analyzing}>
-            生成中...
+            正在分析图片并准备角色表达...
           </div>
         ) : analysis ? (
           <div className={styles.result}>
-            <p className={styles.description}>{analysis.description}</p>
+            <p className={styles.description} data-testid="role-reply">
+              {currentReply?.description || analysis.description}
+            </p>
+            {currentReply && (
+              <p className="text-sm text-gray-500" aria-live="polite" data-testid="reply-counter">
+                {replyIndex + 1} / {replies.length} · {angleLabels[currentReply.angle]}
+              </p>
+            )}
           </div>
         ) : null}
 
@@ -336,7 +193,13 @@ const ImageProcess = () => {
               Try it!
             </button>
             <div className="flex space-x-2">
-              <button className="p-2">
+              <button
+                className="p-2 disabled:opacity-40"
+                onClick={handleNextReply}
+                disabled={isAnalyzing || replies.length === 0}
+                aria-label="再次生成"
+                title="切换下一条回复（共 3 条）"
+              >
                 <svg className="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/>
                 </svg>

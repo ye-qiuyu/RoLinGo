@@ -1,118 +1,63 @@
-import { VisionAnalysisResult } from '../types';
+import { Detection, Role, RoleReplies, TranslatedKeyword, VisionAnalysisResult } from '../types';
 
-// 定义相似关键词组
 const SIMILAR_KEYWORDS_GROUPS = [
   ['Adult', 'Person', 'Human', 'Female', 'Woman', 'Girl', 'Lady', 'Male', 'Man', 'Boy', 'Gentleman'],
   ['Weapon', 'Gun', 'Rifle', 'Firearm'],
   ['Building', 'House', 'Room', 'Indoor'],
 ];
 
-// 过滤相似关键词，只保留每组中置信度最高的一个
-const filterSimilarKeywords = (items: any[]) => {
-  console.log('开始过滤相似关键词，原始关键词：', items);
+const filterSimilarKeywords = (items: Detection[]): Detection[] => {
   let result = [...items];
-  
-  // 首先处理相似关键词组
   SIMILAR_KEYWORDS_GROUPS.forEach(group => {
-    // 找出当前组中所有匹配的关键词
-    const matchingItems = result.filter(item => 
-      group.includes(item.keyword)
-    );
-    
-    console.log(`检查关键词组 ${group.join(', ')} 的匹配项:`, matchingItems);
-    
-    if (matchingItems.length > 1) {
-      // 找出组内置信度最高的项
-      const highestConfidenceItem = matchingItems.reduce((prev, current) => 
-        prev.score > current.score ? prev : current
-      );
-      
-      console.log(`组内最高置信度项:`, highestConfidenceItem);
-      
-      // 创建新的结果数组，只包含非匹配项和最高置信度项
-      result = result.filter(item => 
-        !matchingItems.includes(item) || item === highestConfidenceItem
-      );
+    const matching = result.filter(item => group.includes(item.keyword));
+    if (matching.length > 1) {
+      const best = matching.reduce((a, b) => a.score > b.score ? a : b);
+      result = result.filter(item => !matching.includes(item) || item === best);
     }
   });
-  
-  // 然后过滤掉 'person' 关键词
-  result = result.filter(item => item.keyword.toLowerCase() !== 'person');
-  
-  console.log('过滤后的关键词：', result);
-  return result;
+  return result.filter(item => item.keyword.toLowerCase() !== 'person');
 };
 
-export const analyzeImage = async (base64Image: string): Promise<VisionAnalysisResult> => {
-  try {
-    console.log('开始图片分析流程...');
-    
-    // 调用后端 API 进行图像分析
-    const response = await fetch('http://localhost:3000/api/vision', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ image: base64Image }),
-    });
+interface VisionResponse {
+  error?: string;
+  details?: string;
+  detection: Detection[];
+  optimized: { description: string; keywords: string[]; scene: string };
+  translations: TranslatedKeyword[];
+  roleReplies: RoleReplies;
+}
+const roleIds: Role[] = ['Robot', 'RealPerson', 'ProProfessor', 'SmallTalker', 'FunnyBone'];
 
-    const result = await response.json();
-
-    if (!response.ok) {
-      // 如果服务器返回了错误信息
-      const errorMessage = result.error || `服务器错误 (${response.status})`;
-      console.error('服务器返回错误:', result);
-      
-      // 如果是 OpenAI 错误但有 AWS 结果，仍然返回部分结果
-      if (result.aws && result.error === 'OpenAI 处理失败') {
-        return {
-          description: '抱歉，描述生成失败，但已识别出以下内容',
-          keywords: result.aws.result?.map((item: any) => item.keyword) || [],
-          scene: '场景分析失败',
-          detection: result.aws.result || []
-        };
-      }
-      
-      throw new Error(errorMessage);
-    }
-
-    if (!result.optimized && !result.aws) {
-      console.error('服务器返回的数据格式不正确:', result);
-      throw new Error('服务器返回的数据格式不正确');
-    }
-    
-    // 过滤相似关键词
-    if (result.aws?.result) {
-      result.aws.result = filterSimilarKeywords(result.aws.result);
-      console.log('过滤后的 AWS 结果：', result.aws.result);
-    }
-    
-    // 确保 detection 结果也使用过滤后的关键词
-    if (result.detection) {
-      result.detection = filterSimilarKeywords(result.detection);
-    }
-
-    // 获取 AWS 关键词列表
-    const awsKeywords = result.aws?.result?.map((item: any) => item.keyword.toLowerCase()) || [];
-    
-    // 过滤 OpenAI 关键词
-    const openaiFiltered = result.optimized ? {
-      ...result.optimized,
-      keywords: (result.optimized.keywords || []).filter(
-        (keyword: string) => !awsKeywords.includes(keyword.toLowerCase())
-      )
-    } : null;
-    
-    // 返回完整结果
-    return {
-      description: openaiFiltered?.description || '描述生成失败',
-      keywords: openaiFiltered?.keywords || awsKeywords,
-      scene: openaiFiltered?.scene || '场景分析中...',
-      detection: result.detection || [],
-      openaiFiltered
-    };
-  } catch (error) {
-    console.error('图片分析过程出错：', error);
-    throw error;
+async function requestAnalysis(image: string): Promise<VisionAnalysisResult> {
+  const response = await fetch('http://localhost:3000/api/vision', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image }),
+  });
+  const result: VisionResponse = await response.json();
+  if (!response.ok) throw new Error(result.details || result.error || `服务器错误 (${response.status})`);
+  if (!result.optimized || !result.roleReplies || !Array.isArray(result.translations) ||
+      roleIds.some(role => !Array.isArray(result.roleReplies[role]) || result.roleReplies[role].length !== 3)) {
+    throw new Error('服务器未返回完整的 15 条角色回复');
   }
-}; 
+  const detection = filterSimilarKeywords(result.detection || []);
+  const awsKeywords = new Set(detection.map(item => item.keyword.toLowerCase()));
+  return {
+    description: result.roleReplies.RealPerson[0].description,
+    keywords: result.optimized.keywords.filter(keyword => !awsKeywords.has(keyword.toLowerCase())),
+    scene: result.optimized.scene,
+    detection,
+    translations: result.translations,
+    roleReplies: result.roleReplies,
+  };
+}
+
+// Reuse an in-flight upload when React StrictMode runs the effect twice.
+const inFlight = new Map<string, Promise<VisionAnalysisResult>>();
+export function analyzeImage(image: string): Promise<VisionAnalysisResult> {
+  const existing = inFlight.get(image);
+  if (existing) return existing;
+  const request = requestAnalysis(image).finally(() => inFlight.delete(image));
+  inFlight.set(image, request);
+  return request;
+}

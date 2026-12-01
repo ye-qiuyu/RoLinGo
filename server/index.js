@@ -16,8 +16,10 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { RekognitionClient, DetectLabelsCommand } = require('@aws-sdk/client-rekognition');
+const { createScenePipeline } = require('./llmPipeline');
 
 const app = express();
+
 
 // 确保上传目录存在并设置正确的权限
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -35,7 +37,7 @@ const upload = multer({
 
 // 配置 CORS
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+  origin: ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174'],
   methods: ['GET', 'POST'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
@@ -44,11 +46,19 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// OpenAI 客户端配置
+
+
+
+
+// OpenAI 兼容服务配置；地址和模型可在 server/.env 中切换。
+const llmModel = process.env.OPENAI_MODEL || 'gpt-6.1-sol';
+const visionModel = process.env.OPENAI_VISION_MODEL || llmModel;
+const textModel = process.env.OPENAI_TEXT_MODEL || llmModel;
 const openaiClient = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
-  baseURL: 'https://api.guidaodeng.com/v1',
-  dangerouslyAllowBrowser: true,
+  baseURL: process.env.OPENAI_BASE_URL || 'https://somaapi.com/v1',
+  timeout: 90_000,
+  maxRetries: 0,
 });
 
 // AWS Rekognition 客户端配置
@@ -61,6 +71,9 @@ const rekognitionClient = new RekognitionClient({
   maxAttempts: 3, // 添加重试
   retryMode: 'adaptive'
 });
+
+
+
 
 // 添加验证函数
 async function validateAWSCredentials() {
@@ -106,153 +119,12 @@ validateAWSCredentials().catch(error => {
   console.error('AWS 凭证验证失败:', error.message);
 });
 
-// 添加 tryParseResponse 函数
-async function tryParseResponse(content) {
-  try {
-    // 尝试直接解析
-    return JSON.parse(content);
-  } catch (e) {
-    // 尝试提取 JSON 部分
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        return JSON.parse(jsonMatch[0]);
-      } catch (e2) {
-        return null;
-      }
-    }
-    return null;
-  }
-}
-
-// 使用 OpenAI 优化结果
-async function optimizeWithOpenAI(keywords, scores, base64Image, role = 'RealPerson') {
-  try {
-    const roleStyles = {
-      Robot: {
-        style: "You are an AI assistant. Share a quick technical observation about something that catches your sensors' attention in this scene.",
-        example: "Ambient lighting analysis: 750 lumens detected from decorative illumination, creating optimal 92% visibility comfort ratio for human occupants."
-      },
-      RealPerson: {
-        style: "You're chatting with a friend. Share a quick, natural reaction as if you just walked into this scene.",
-        example: "Oh my gosh, I'm loving the cozy vibes in here! Makes me want to grab a hot chocolate and never leave."
-      },
-      ProProfessor: {
-        style: "You're a cultural anthropology professor who just noticed something interesting. Share a quick academic observation about this scene.",
-        example: "Fascinating how this space exemplifies modern urban cafe culture's reinterpretation of traditional holiday aesthetics."
-      },
-      SmallTalker: {
-        style: "You're a friendly person who loves starting conversations. Share your excitement about something you notice in this scene!",
-        example: "Isn't it amazing how they've decorated this place for the holidays? Totally puts you in the festive mood!"
-      },
-      FunnyBone: {
-        style: "You're a witty person who loves making clever observations. Share a humorous comment about something in this scene.",
-        example: "With all these sparkly decorations, my coffee's feeling a bit underdressed - might need to add some glitter to my latte!"
-      }
-    };
-
-    const selectedRole = roleStyles[role] || roleStyles.RealPerson;
-
-    // 构建提示词
-    const prompt = base64Image ? `${selectedRole.style}
-
-I'll show you an image. Imagine you're actually there in this scene.
-
-Important:
-1. Share a quick, natural reaction (1-2 sentences max)
-2. React as if you're really there, speaking in the moment
-3. Focus on whatever interests your character most
-4. Keep it casual and conversational, like real speech
-5. Stay true to your character's personality
-
-Please provide your response in this JSON format:
-{
-  "description": "Your quick, natural reaction",
-  "keywords": ["3-5 key elements from the scene"],
-  "scene": "A simple label for the setting"
-}` :
-      // 如果没有图片（角色切换时），使用更简单的提示词
-      `${selectedRole.style}
-
-Share a quick, natural reaction to this scene.
-Return in this JSON format:
-{
-  "description": "Your quick, natural reaction"
-}`;
-
-    // 构建消息
-    const messages = base64Image ? [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          {
-            type: 'image_url',
-            image_url: {
-              url: base64Image
-            }
-          }
-        ],
-      }
-    ] : [
-      {
-        role: 'user',
-        content: prompt
-      }
-    ];
-
-    // 调用 OpenAI API
-    const response = await openaiClient.chat.completions.create({
-      model: 'gpt-4o',
-      messages: messages,
-      max_tokens: base64Image ? 1000 : 500,
-      temperature: 0.7,
-    });
-
-    let content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error('OpenAI 返回内容为空');
-    }
-
-    // 尝试解析返回内容
-    let result = await tryParseResponse(content);
-    
-    // 如果解析失败，尝试修复格式
-    if (!result) {
-      console.log('首次返回格式不正确，尝试修复...');
-      const formatPrompt = `
-请将以下内容转换为合法的 JSON 格式，保持原有的创造性描述不变：
-
-${content}
-
-请严格按照以下格式返回：
-{
-  "description": "场景描述",
-  "keywords": ["关键词1", "关键词2", "关键词3"],
-  "scene": "场景类型"
-}`;
-
-      const formatResponse = await openaiClient.chat.completions.create({
-        model: 'gpt-4o',
-        messages: [{ role: 'user', content: formatPrompt }],
-        max_tokens: 500,
-        temperature: 0.5,
-      });
-
-      content = formatResponse.choices[0]?.message?.content;
-      result = await tryParseResponse(content);
-      
-      if (!result) {
-        throw new Error('无法解析 OpenAI 返回的格式');
-      }
-    }
-
-    return result;
-  } catch (error) {
-    console.error('OpenAI 处理失败:', error);
-    throw new Error(`OpenAI 处理失败: ${error.message}`);
-  }
-}
+// 每张图片固定两次 LLM 调用：图片分析（含翻译）和 15 条角色回复。
+const analyzeSceneAndGenerateReplies = createScenePipeline({
+  client: openaiClient,
+  visionModel,
+  textModel,
+});
 
 // 调用 AWS Rekognition API 进行物体检测
 async function detectObjects(image) {
@@ -376,6 +248,19 @@ except Exception as e:
   }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 // 代理图像识别请求
 app.post('/api/vision', async (req, res) => {
   try {
@@ -385,7 +270,6 @@ app.post('/api/vision', async (req, res) => {
     }
 
     let awsResult = null;
-    let openaiResult = null;
 
     // 先尝试 AWS 识别
     try {
@@ -396,28 +280,17 @@ app.post('/api/vision', async (req, res) => {
       // AWS 失败不影响整体流程
     }
 
-    // 提取关键词和置信度
-    const keywords = awsResult?.result?.map(item => item.keyword) || [];
-    const scores = awsResult?.result?.map(item => item.score) || [];
-
-    // 然后尝试 OpenAI 处理
-    try {
-      openaiResult = await optimizeWithOpenAI(keywords, scores, image);
-      console.log('OpenAI 处理成功:', openaiResult);
-    } catch (openaiError) {
-      console.error('OpenAI 处理失败:', openaiError);
-      return res.status(500).json({
-        error: 'OpenAI 处理失败',
-        details: openaiError.message,
-        aws: awsResult
-      });
-    }
-
-    // 返回完整结果
+    const result = await analyzeSceneAndGenerateReplies(image, awsResult?.result || []);
     res.json({
       aws: awsResult,
       detection: awsResult?.result || [],
-      optimized: openaiResult
+      optimized: {
+        description: result.roleReplies.RealPerson[0].description,
+        keywords: result.keywords,
+        scene: result.scene,
+      },
+      translations: result.translations,
+      roleReplies: result.roleReplies,
     });
   } catch (error) {
     console.error('请求处理失败:', error);
@@ -428,82 +301,21 @@ app.post('/api/vision', async (req, res) => {
   }
 });
 
-// 添加翻译 API 端点
-app.post('/api/translate', async (req, res) => {
-  try {
-    const { keywords } = req.body;
-    
-    if (!Array.isArray(keywords) || keywords.length === 0) {
-      return res.status(400).json({ error: '关键词列表不能为空' });
-    }
 
-    // 构建 OpenAI 的提示
-    const prompt = `请将以下英文关键词翻译成中文，保持专业准确性。
-关键词列表：${keywords.join(', ')}
 
-请以 JSON 数组格式返回结果，每个元素包含 en 和 zh 字段，例如：
-[
-  { "en": "example", "zh": "示例" }
-]`;
 
-    const response = await openaiClient.chat.completions.create({
-      model: 'gpt-4o',
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-      max_tokens: 1000,
-      temperature: 0.3,
-    });
 
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error('No content in response');
-    }
 
-    console.log('OpenAI 原始响应:', content);
 
-    // 尝试解析 JSON 响应
-    let translations;
-    try {
-      translations = JSON.parse(content);
-    } catch (parseError) {
-      console.error('JSON 解析错误:', parseError);
-      console.error('原始内容:', content);
-      // 如果解析失败，尝试提取 JSON 部分
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        try {
-          translations = JSON.parse(jsonMatch[0]);
-        } catch (secondError) {
-          throw new Error('无法解析翻译结果');
-        }
-      } else {
-        throw new Error('响应格式不正确');
-      }
-    }
-    
-    console.log('翻译结果：', translations);
-    res.json(translations);
-  } catch (error) {
-    console.error('翻译失败：', error);
-    console.error('错误详情：', {
-      message: error.message,
-      name: error.name,
-      stack: error.stack,
-      response: error.response?.data
-    });
-    res.status(500).json({ 
-      error: error.message,
-      details: {
-        name: error.name,
-        message: error.message,
-        response: error.response?.data
-      }
-    });
-  }
+
+// 旧接口不再调用模型，避免旧页面产生额外费用。
+app.post(['/api/switch-role', '/api/translate'], (_req, res) => {
+  res.status(410).json({ error: '请刷新页面：角色回复和翻译已合并到图片分析中' });
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`代理服务器运行在 http://localhost:${PORT}`);
 });
 
 // HEIC 转换路由
@@ -637,36 +449,5 @@ except Exception as e:
   }
 });
 
-// 修改角色切换路由
-app.post('/api/switch-role', async (req, res) => {
-  try {
-    const { keywords, scores, role, imageData } = req.body;
-    
-    if (!role) {
-      return res.status(400).json({ error: '未指定角色' });
-    }
 
-    if (!keywords || !Array.isArray(keywords)) {
-      return res.status(400).json({ error: '关键词数据无效' });
-    }
 
-    // 使用 OpenAI 根据新角色重新生成描述，传入图片数据
-    const result = await optimizeWithOpenAI(keywords, scores || [], imageData, role);
-    
-    res.json({
-      description: result.description || '',
-      role: role
-    });
-  } catch (error) {
-    console.error('角色切换失败:', error);
-    res.status(500).json({ 
-      error: '角色切换失败',
-      details: error.message
-    });
-  }
-});
-
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`代理服务器运行在 http://localhost:${PORT}`);
-}); 

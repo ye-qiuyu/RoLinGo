@@ -21,8 +21,8 @@ async function convertHeicToJpeg(file: File): Promise<Blob> {
     }
 
     return await response.blob();
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('HEIC转换失败:', error);
-    throw new Error('HEIC转换失败: ' + error.message);
+    throw new Error('HEIC转换失败: ' + (error instanceof Error ? error.message : String(error)));
   }
 } 
