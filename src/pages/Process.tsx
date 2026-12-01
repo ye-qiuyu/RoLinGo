@@ -2,13 +2,11 @@ import React, { useState } from 'react';
 import { AutoImageAnnotation } from '../components/AutoImageAnnotation';
 import { analyzeImage } from '../services/visionService';
 import { AnalysisResult } from '../types';
-import { useNavigate } from 'react-router-dom';
 
 export const Process: React.FC = () => {
   const [imageUrl, setImageUrl] = useState<string>('');
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const navigate = useNavigate();
 
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -93,8 +91,9 @@ export const Process: React.FC = () => {
               <div className="mb-6">
                 <AutoImageAnnotation 
                   imageUrl={imageUrl} 
-                  detections={analysisResult.detection}
-                  optimizedKeywords={analysisResult.keywords}
+                  detections={analysisResult.detection || []}
+                  openaiKeywords={analysisResult.keywords}
+                  analysisResult={analysisResult}
                   className="mb-4"
                 />
               </div>

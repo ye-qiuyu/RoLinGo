@@ -1,12 +1,19 @@
 export interface Detection {
-  location: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  };
+  location: { left: number; top: number; width: number; height: number };
   keyword: string;
   score: number;
+}
+
+export type Role = 'Robot' | 'RealPerson' | 'ProProfessor' | 'SmallTalker' | 'FunnyBone';
+export type ReplyAngle = 'action' | 'environment' | 'detail';
+export interface RoleReply {
+  angle: ReplyAngle;
+  description: string;
+}
+export type RoleReplies = Record<Role, RoleReply[]>;
+export interface TranslatedKeyword {
+  en: string;
+  zh: string;
 }
 
 export interface VisionAnalysisResult {
@@ -14,23 +21,14 @@ export interface VisionAnalysisResult {
   keywords: string[];
   scene: string;
   detection?: Detection[];
-  openaiFiltered?: {
-    description: string;
-    keywords: string[];
-    scene: string;
-  };
+  translations?: TranslatedKeyword[];
+  roleReplies?: RoleReplies;
 }
-
-export interface AnalysisResult extends VisionAnalysisResult {}
-
-export type Role = 'Robot' | 'RealPerson' | 'ProProfessor' | 'SmallTalker' | 'FunnyBone';
+export type AnalysisResult = VisionAnalysisResult;
 
 export interface RoleConfig {
   style: string;
   requirements: string[];
   example: string;
 }
-
-export interface VisionResponse {
-  role?: Role;
-} 
+export interface VisionResponse { role?: Role }

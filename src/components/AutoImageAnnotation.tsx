@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { translationService } from '../services/translationService';
 import { VisionAnalysisResult } from '../types';
 
@@ -11,10 +11,6 @@ interface Detection {
   };
   keyword: string;
   score: number;
-}
-
-interface OpenAIKeyword {
-  text: string;
 }
 
 interface Props {
@@ -44,7 +40,6 @@ export const AutoImageAnnotation: React.FC<Props> = ({
   const dragStartTime = useRef<number>(0);
   const flipTimersRef = useRef<Map<number, NodeJS.Timeout>>(new Map());
   const [translations, setTranslations] = useState<Map<string, string>>(new Map());
-  const [isReading, setIsReading] = useState<boolean>(false);
   const [readingLabel, setReadingLabel] = useState<number | null>(null);
   const clickCountRef = useRef<number>(0);
   const clickTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -149,7 +144,6 @@ export const AutoImageAnnotation: React.FC<Props> = ({
     const targetOverlap = 50; // 与目标物体的期望重叠百分比
     const maxLabelOverlap = 20; // 标签之间最大允许重叠百分比
     const maxObjectOverlap = 20; // 与其他物体最大允许重叠百分比
-    const minMarginPixels = 10; // 与图片边缘的最小像素距离
 
     // 严格的边界检查函数
     const strictEnsureInBounds = (pos: { left: number; top: number }, labelWidth: number, labelHeight: number) => {
@@ -304,7 +298,7 @@ export const AutoImageAnnotation: React.FC<Props> = ({
     // 计算 OpenAI 关键词位置
     if (openaiKeywords && openaiKeywords.length > 0) {
       const startIndex = detections.length;
-      openaiKeywords.forEach((keyword, index) => {
+      openaiKeywords.forEach((_keyword, index) => {
         const labelSize = labelSizes.get(startIndex + index);
         if (labelSize) {
           let position: { left: number; top: number } | null = null;
@@ -444,11 +438,9 @@ export const AutoImageAnnotation: React.FC<Props> = ({
     utterance.lang = 'en-US';
     utterance.rate = 0.9;
     utterance.onstart = () => {
-      setIsReading(true);
       setReadingLabel(index);
     };
     utterance.onend = () => {
-      setIsReading(false);
       setReadingLabel(null);
     };
     window.speechSynthesis.speak(utterance);
