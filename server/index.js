@@ -53,7 +53,6 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 // OpenAI 兼容服务配置；地址和模型可在 server/.env 中切换。
 const llmModel = process.env.OPENAI_MODEL || 'gpt-6.1-sol';
 const visionModel = process.env.OPENAI_VISION_MODEL || llmModel;
-const textModel = process.env.OPENAI_TEXT_MODEL || llmModel;
 const openaiClient = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
   baseURL: process.env.OPENAI_BASE_URL || 'https://somaapi.com/v1',
@@ -119,11 +118,10 @@ validateAWSCredentials().catch(error => {
   console.error('AWS 凭证验证失败:', error.message);
 });
 
-// 每张图片固定两次 LLM 调用：图片分析（含翻译）和 15 条角色回复。
+// 每张图片固定一次 LLM 调用：同时返回图片分析、标签翻译和 15 条角色回复。
 const analyzeSceneAndGenerateReplies = createScenePipeline({
   client: openaiClient,
   visionModel,
-  textModel,
 });
 
 // 调用 AWS Rekognition API 进行物体检测
