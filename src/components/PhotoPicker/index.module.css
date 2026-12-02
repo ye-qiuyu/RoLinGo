@@ -1,0 +1,19 @@
+.dialog { width:min(92vw,460px); max-height:92dvh; margin:auto; padding:0; border:var(--line); border-radius:26px; color:var(--ink); background:var(--paper); box-shadow:4px 6px 0 var(--ink); }
+.dialog::backdrop { background:#191b1699; backdrop-filter:blur(5px); }
+.panel { padding:16px; }
+.panel header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.panel h2 { font-size:20px; font-weight:850; }
+.panel header button { width:32px; height:32px; border:var(--line); border-radius:50%; background:var(--paper); font-size:24px; line-height:1; }
+.choices { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.choices button { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 6px; border:var(--line); border-radius:20px; background:var(--brand-wash); box-shadow:0 3px 0 var(--ink); }
+.choices button:nth-child(2) { background:#fff5cf; }
+.choices button:hover { border-color:var(--ink); filter:brightness(.97); }
+.choices button > span { display:grid; place-items:center; width:38px; height:38px; background:var(--brand-green); border:var(--line); border-radius:50%; color:var(--ink); }
+.choices button:nth-child(2) > span { background:var(--brand-yellow); }
+.choices strong { font-size:14px; font-weight:800; }
+.video { display:block; width:100%; max-height:55dvh; border:var(--line); border-radius:16px; background:var(--ink); object-fit:contain; }
+.panel p { margin:12px 0; font-size:13px; color:var(--muted); }
+.cameraActions { display:flex; gap:12px; }
+.cameraActions button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:42px; border:var(--line); border-radius:22px; flex:1; background:var(--paper); font-weight:750; }
+.cameraActions button:last-child { background:var(--brand-yellow); box-shadow:var(--button-shadow); }
+.cameraActions button:disabled { opacity:.45; box-shadow:none; }

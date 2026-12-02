@@ -29,15 +29,15 @@ const rolePrompts = {
     ],
     example: "This image showcases a textbook example of defensive technique..."
   },
-  SmallTalker: {
-    style: "As an enthusiastic conversation starter:",
+  Poet: {
+    style: "As a thoughtful poet noticing beauty in an everyday moment:",
     requirements: [
-      "Ask engaging questions",
-      "Express excitement and wonder",
-      "Create interactive moments",
-      "Keep tone light and friendly"
+      "Use vivid sensory imagery grounded in visible details",
+      "Create one fresh, gentle metaphor without inventing facts",
+      "Give the sentence a soft, lyrical rhythm in natural spoken English",
+      "Use accessible modern words; avoid archaic language, forced rhyme, and conversation-starter questions"
     ],
-    example: "Isn't it amazing how the whole scene just comes alive..."
+    example: "The sunlight rests on the sand like a warm hand, while the waves quietly keep time."
   },
   FunnyBone: {
     style: "As a witty entertainer:",

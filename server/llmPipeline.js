@@ -22,9 +22,11 @@ const replySchema = {
   type: 'object', additionalProperties: false,
   properties: {
     angle: { type: 'string', enum: ANGLES },
+    translation: nonEmptyString,
     description: nonEmptyString,
+    vocabulary: { type: 'array', items: nonEmptyString, minItems: 1, maxItems: 3 },
   },
-  required: ['angle', 'description'],
+  required: ['angle', 'description', 'translation', 'vocabulary'],
 };
 const roleRepliesSchema = {
   type: 'object', additionalProperties: false,
@@ -78,9 +80,32 @@ function validateRoleReplies(replies) {
     }
     const angles = new Set();
     for (const reply of replies[role]) {
-      assertObject(reply, ['angle', 'description'], '角色回复条目');
+      assertObject(reply, ['angle', 'description', 'translation', 'vocabulary'], '角色回复条目');
       if (!ANGLES.includes(reply.angle)) throw new Error('回复角度不符合约定');
       assertText(reply.description, '角色回复');
+      assertText(reply.translation, '回复中文翻译');
+      if (!/[\u3400-\u9fff]/.test(reply.translation)) throw new Error('回复翻译必须包含中文');
+      if (!Array.isArray(reply.vocabulary) || reply.vocabulary.length < 1 || reply.vocabulary.length > 3) {
+        throw new Error('每条回复需要 1–3 个学习词汇');
+      }
+      const ranges = [];
+      reply.vocabulary = reply.vocabulary.map(term => {
+        assertText(term, '学习词汇');
+        const value = term.trim();
+        const source = reply.description.toLowerCase();
+        let start = source.indexOf(value.toLowerCase());
+        while (start >= 0) {
+          const end = start + value.length;
+          if (!/[a-zA-Z]/.test(reply.description[start - 1] || '') &&
+              !/[a-zA-Z]/.test(reply.description[end] || '') &&
+              !ranges.some(([a, b]) => start < b && end > a)) {
+            ranges.push([start, end]);
+            return reply.description.slice(start, end);
+          }
+          start = source.indexOf(value.toLowerCase(), start + 1);
+        }
+        throw new Error(`学习词汇未匹配原句: ${value}`);
+      });
       const description = normalize(reply.description);
       if (allDescriptions.has(description)) throw new Error('15 条角色回复不能重复');
       allDescriptions.add(description);
@@ -162,7 +187,7 @@ Use three different angles for each role:
 Make each reaction distinct in its focus and wording, rather than paraphrasing the same idea. Each description still follows all five Important instructions above.
 Ground every reaction in the same observed image details used for your scene analysis. Do not invent actions, objects, precise measurements, or numerical confidence scores that cannot be established from the image. If a role asks for technical details, describe what is visible without inventing facts.
 
-Return only the strict JSON object required by the schema, with description, keywords, scene, translations, and roleReplies. roleReplies must contain exactly these five keys: ${ROLE_IDS.join(', ')}. Each value must be an array of exactly 3 objects with angle and description. No Markdown or extra text.` },
+Return only the strict JSON object required by the schema, with description, keywords, scene, translations, and roleReplies. roleReplies must contain exactly these five keys: ${ROLE_IDS.join(', ')}. Each value must be an array of exactly 3 objects with angle, description, translation, and vocabulary. For EVERY English description, provide its faithful, natural Simplified Chinese translation in translation (15 corresponding translations in total). Preserve the character tone, meaning, and idioms; do not add explanations or extra facts. For EACH reply, select 1–3 useful learning words or phrases from that exact description: prioritize idioms, phrasal verbs, collocations, and challenging or important vocabulary for an intermediate English learner. Copy each vocabulary item verbatim, preserving capitalization, inflection, and punctuation from the description. Choose complete words/phrases, avoid overlapping selections, and do not insert Markdown or underline markup into the description. No Markdown or extra text.` },
         { type: 'image_url', image_url: { url: image, detail: 'low' } },
       ] }],
     }, '图片分析与15条角色回复');
