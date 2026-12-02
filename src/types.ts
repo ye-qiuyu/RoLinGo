@@ -4,11 +4,13 @@ export interface Detection {
   score: number;
 }
 
-export type Role = 'Robot' | 'RealPerson' | 'ProProfessor' | 'SmallTalker' | 'FunnyBone';
+export type Role = 'Robot' | 'RealPerson' | 'ProProfessor' | 'Poet' | 'FunnyBone';
 export type ReplyAngle = 'action' | 'environment' | 'detail';
 export interface RoleReply {
   angle: ReplyAngle;
+  translation: string;
   description: string;
+  vocabulary: string[];
 }
 export type RoleReplies = Record<Role, RoleReply[]>;
 export interface TranslatedKeyword {

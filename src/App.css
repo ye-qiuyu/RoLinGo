@@ -1,42 +1,39 @@
-#root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
-}
-
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
-}
-
-.card {
-  padding: 2em;
-}
-
-.read-the-docs {
-  color: #888;
-}
+#root { min-height:100vh; }
+body { color:var(--ink); background:var(--paper); }
+.app-shell { background:var(--paper); }
+.ui-icon { width:22px; height:22px; flex-shrink:0; }
+.icon-button { width:40px; height:40px; display:grid; place-items:center; background:var(--paper); border:var(--line); border-radius:50%; color:var(--ink); }
+.home-page { max-width:760px; margin:auto; }
+/* Hide homepage scrollbars while preserving native scrolling. */
+html:has(.home-page),
+body:has(.home-page),
+.app-shell:has(.home-page) > .overflow-auto { scrollbar-width:none; }
+html:has(.home-page)::-webkit-scrollbar,
+body:has(.home-page)::-webkit-scrollbar,
+.app-shell:has(.home-page) > .overflow-auto::-webkit-scrollbar { display:none; }
+.home-page header { background:var(--paper); border-bottom:var(--line); }
+.home-page header > div { max-width:760px; margin:auto; }
+.brand-wordmark { font-weight:900; letter-spacing:-1px; color:var(--paper); -webkit-text-stroke:3px var(--ink); paint-order:stroke fill; text-shadow:1px 2px 0 var(--ink); }
+.home-brand { display:flex; align-items:center; gap:9px; }
+.home-brand img { width:36px; height:36px; object-fit:contain; border-radius:50%; }
+.home-add { background:var(--brand-yellow); box-shadow:0 2px 0 var(--ink); }
+.home-add:hover { background:var(--brand-green); }
+.home-feed { padding:18px 16px 24px; }
+.card-grid { display:flex; width:auto; margin-left:-14px; }
+.card-column { padding-left:14px; background-clip:padding-box; }
+.feed-card { display:block; width:100%; padding:0; text-align:left; cursor:zoom-in; margin-bottom:20px; overflow:hidden; border:var(--line); border-radius:8px; background:var(--paper); }
+.feed-card img { display:block; width:100%; height:auto; }
+.feed-caption { padding:12px; border-top:var(--line); font-size:14px; line-height:1.5; }
+.bottom-nav { background:var(--paper); border-top:var(--line); left:0; right:auto; width:100vw; }
+.bottom-nav > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; max-width:620px; margin:auto; }
+.bottom-nav button { gap:2px; font-weight:750; min-width:0; color:var(--muted); transform:none; }
+.bottom-nav button:hover,.bottom-nav button:active,.bottom-nav button:focus { transform:none; }
+.bottom-nav button span { line-height:16px; }
+.bottom-nav button[aria-current=page] { background:var(--brand-wash); color:var(--ink); }
+.bottom-nav button[aria-current=page] .ui-icon { fill:var(--brand-green); }
+.profile-page { min-height:calc(100dvh - 64px); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:var(--paper); }
+.profile-avatar { display:grid; place-items:center; width:72px; height:72px; border-radius:50%; border:var(--line); background:var(--brand-green); color:var(--ink); box-shadow:3px 4px 0 var(--ink); }
+.profile-avatar .ui-icon { width:32px; height:32px; }
+.profile-page h1 { font-size:25px; font-weight:850; }
+.profile-page p { font-size:14px; color:var(--muted); }
+button:focus-visible { outline:3px solid var(--ink); outline-offset:4px; }

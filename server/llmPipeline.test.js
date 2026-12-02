@@ -13,7 +13,7 @@ function analysis() {
       { en: 'high-five', zh: '击掌' }, { en: 'Person', zh: '人' },
     ],
     roleReplies: Object.fromEntries(ROLE_IDS.map(role => [role, ANGLES.map(angle => ({
-      angle, description: `${role} reacts to the ${angle} in this beach scene.`,
+      angle, translation: '这个海滩场景真有趣。', description: `${role} reacts to the ${angle} in this beach scene.`, vocabulary: ['reacts to'],
     }))])),
   };
 }
@@ -123,4 +123,28 @@ test('the image still works with no AWS detections', async () => {
   const result = await analyze(image, []);
   assert.equal(requests.length, 1);
   assert.equal(result.scene, 'Beach');
+});
+
+
+test('rejects missing, invented, overlapping, or partial-word learning vocabulary', async () => {
+  for (const vocabulary of [undefined, [], ['invented phrase'], ['react'], ['reacts to', 'reacts']]) {
+    const output = analysis();
+    output.roleReplies.Robot[0].vocabulary = vocabulary;
+    const { analyze, requests } = setup(output);
+    await assert.rejects(analyze(image, detections));
+    assert.equal(requests.length, 1);
+  }
+});
+
+
+test('every reply requires a Chinese translation in the single strict response', async () => {
+  for (const translation of [undefined, '', 'English only']) {
+    const output = analysis(); output.roleReplies.Robot[0].translation = translation;
+    const { analyze, requests } = setup(output);
+    await assert.rejects(analyze(image, detections)); assert.equal(requests.length, 1);
+  }
+  const { analyze, requests } = setup();
+  const result = await analyze(image, detections);
+  assert.equal(Object.values(result.roleReplies).flat().filter(r => r.translation).length, 15);
+  assert.ok(requests[0].response_format.json_schema.schema.properties.roleReplies.properties.Robot.items.required.includes('translation'));
 });

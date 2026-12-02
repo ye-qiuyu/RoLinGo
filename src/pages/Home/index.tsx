@@ -1,4 +1,8 @@
-import { useState, useRef, useCallback } from 'react';
+import Icon from '../../components/Icon';
+import PhotoPicker from '../../components/PhotoPicker';
+import CardPreview, { type PreviewCard } from '../../components/CardPreview';
+import { getSavedCards, createCardPreviewImage } from '../../services/savedCards';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Masonry from 'react-masonry-css';
 import useImageStore from '../../store/imageStore';
@@ -6,6 +10,19 @@ import { optimizeImage, isImageValid } from '../../utils/imageOptimizer';
 
 const Home = () => {
   const navigate = useNavigate();
+  const [previewCard, setPreviewCard] = useState<PreviewCard | null>(null);
+  const [savedCards,setSavedCards] = useState<{id:string;url:string;sentence:string}[]>([]);
+  useEffect(()=>{
+    let cancelled=false;const urls:string[]=[];
+    getSavedCards().then(async cards => {
+      const previews = await Promise.all(cards.map(async card => ({card, image: await createCardPreviewImage(card)})));
+      if (cancelled) return;
+      setSavedCards(previews.map(({card, image}) => { const url=URL.createObjectURL(image); urls.push(url); return {id:card.id,url,sentence:card.sentence}; }));
+    }).catch(()=>{});
+    return ()=>{cancelled=true;urls.forEach(URL.revokeObjectURL);};
+  },[]);
+  const [pickerOpen,setPickerOpen] = useState(false);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const setImageData = useImageStore((state) => state.setImageData);
   const [cards] = useState([
@@ -41,38 +58,15 @@ const Home = () => {
     }
   ]);
 
-  const handleImageUpload = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    console.log('File input change event triggered');
-    const file = event.target.files?.[0];
-    
-    if (!file) {
-      console.log('No file selected');
-      return;
-    }
-
-    // 验证图片
-    if (!isImageValid(file)) {
-      alert('请选择有效的图片文件（JPG、PNG、GIF、WebP），大小不超过20MB');
-      return;
-    }
-
-    console.log('File selected:', file.name, 'Size:', Math.round(file.size / 1024), 'KB');
-    
-    try {
-      console.log('Starting image optimization');
-      const optimizedImage = await optimizeImage(file);
-      console.log('Image optimized');
-      
-      setImageData(optimizedImage);
-      console.log('Image data set in store');
-      
-      navigate('/process', { replace: true });
-      console.log('Navigated to process page');
-    } catch (error) {
-      console.error('Error processing image:', error);
-      alert('图片处理失败，请重试');
-    }
+  const processImage = useCallback(async (file: File) => {
+    setPickerOpen(false);
+    if (!isImageValid(file)) { alert('请选择有效的图片文件（JPG、PNG、GIF、WebP），大小不超过20MB'); return; }
+    try { const optimizedImage = await optimizeImage(file); setImageData(optimizedImage); navigate('/process', { replace: true }); }
+    catch { alert('图片处理失败，请重试'); }
   }, [navigate, setImageData]);
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file=event.target.files?.[0];event.target.value='';if(file)void processImage(file);
+  };
 
   const breakpointColumnsObj = {
     default: 2,
@@ -81,48 +75,39 @@ const Home = () => {
   };
 
   return (
-    <div>
+    <div className="home-page">
       <header className="fixed top-0 left-0 right-0 bg-white border-b border-gray-200 z-10">
         <div className="flex justify-between items-center h-14 px-4">
-          <h1 className="text-xl font-bold">RoLingo</h1>
-          <button className="p-2">
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
-              />
-            </svg>
+          <h1 className="text-xl font-bold home-brand"><img src="/rolingo-logo.png" alt=""/><span className="brand-wordmark">RoLingo</span></h1>
+          <button className="icon-button home-add" aria-label="添加照片" onClick={()=>setPickerOpen(true)}>
+            <Icon name="plus" />
           </button>
         </div>
       </header>
 
-      <div className="mt-14 px-2 py-2 bg-gray-100">
+      <div className="home-feed mt-14">
         <Masonry
           breakpointCols={breakpointColumnsObj}
-          className="flex w-auto -ml-2"
-          columnClassName="pl-2 bg-clip-padding"
+          className="card-grid"
+          columnClassName="card-column"
         >
+          {savedCards.map(card=><button key={card.id} className="feed-card saved-card" aria-label={`放大卡片：${card.sentence}`} onClick={()=>setPreviewCard({image:card.url,sentence:card.sentence})}><img src={card.url} alt={card.sentence}/></button>)}
           {cards.map((card) => (
-            <div
+            <button
               key={card.id}
-              className="bg-white rounded-lg overflow-hidden shadow-sm mb-2"
+              className="feed-card"
+              aria-label={`放大卡片：${card.text}`}
+              onClick={()=>setPreviewCard({image:card.image,sentence:card.text,showCaption:true})}
             >
               <img
                 src={card.image}
                 alt="card"
                 className="w-full h-auto object-cover"
               />
-              <div className="p-3">
-                <p className="text-gray-800 text-sm">{card.text}</p>
+              <div className="feed-caption">
+                <p className="text-sm">{card.text}</p>
               </div>
-            </div>
+            </button>
           ))}
         </Masonry>
       </div>
@@ -135,27 +120,9 @@ const Home = () => {
         onChange={handleImageUpload}
       />
 
-      <button 
-        onClick={() => {
-          console.log('Upload button clicked');
-          fileInputRef.current?.click();
-        }}
-        className="fixed right-4 bottom-20 bg-blue-500 text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg z-10 hover:bg-blue-600 active:bg-blue-700 transition-colors"
-      >
-        <svg
-          className="w-8 h-8"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M12 4v16m8-8H4"
-          />
-        </svg>
-      </button>
+      <input type="file" ref={cameraInputRef} className="hidden" accept="image/*" capture="environment" onChange={handleImageUpload}/>
+      {previewCard && <CardPreview card={previewCard} onClose={()=>setPreviewCard(null)}/>}
+      {pickerOpen && <PhotoPicker onClose={()=>setPickerOpen(false)} onLibrary={()=>{setPickerOpen(false);fileInputRef.current?.click();}} onNativeCamera={()=>{setPickerOpen(false);cameraInputRef.current?.click();}} onCapture={file=>void processImage(file)}/>}
     </div>
   );
 };

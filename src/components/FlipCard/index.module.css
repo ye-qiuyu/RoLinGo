@@ -1,0 +1,5 @@
+.inner { display:grid; width:100%; transform-style:preserve-3d; transition:transform .4s; }
+.flipped { transform:rotateY(180deg); }
+.face { grid-area:1/1; backface-visibility:hidden; min-width:0; }
+.back { transform:rotateY(180deg); }
+@media(prefers-reduced-motion:reduce) { .inner { transition:none; } }

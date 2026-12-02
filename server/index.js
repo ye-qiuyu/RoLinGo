@@ -17,6 +17,8 @@ const fs = require('fs');
 const path = require('path');
 const { RekognitionClient, DetectLabelsCommand } = require('@aws-sdk/client-rekognition');
 const { createScenePipeline } = require('./llmPipeline');
+const { createTtsService } = require('./tencentTts');
+const synthesize = createTtsService();
 
 const app = express();
 
@@ -260,6 +262,11 @@ except Exception as e:
 
 
 // 代理图像识别请求
+app.post('/api/tts', async (req, res) => {
+  try { const audio = await synthesize(req.body.role, req.body.text); res.set('Content-Type','audio/mpeg').set('Cache-Control','private, max-age=86400').send(audio); }
+  catch(error) { res.status(error.status || 502).json({error:error.message}); }
+});
+
 app.post('/api/vision', async (req, res) => {
   try {
     const { image } = req.body;

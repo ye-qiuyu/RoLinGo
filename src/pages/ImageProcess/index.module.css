@@ -1,103 +1,55 @@
-.container {
-  padding: 20px;
-  max-width: 800px;
-  margin: 0 auto;
-}
+.page { height:100dvh; background:var(--paper); color:var(--ink); font-family:inherit; }
+.canvas { container-type:inline-size; width:100%; max-width:620px; height:100dvh; margin:auto; padding:8px 16px max(12px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:clamp(6px,1.2dvh,12px); }
+.header { height:40px; flex-shrink:0; display:flex; align-items:center; justify-content:center; position:relative; }
+.header h1 { font-size:23px; font-weight:900; letter-spacing:-.8px; }
+.header button { position:absolute; left:0; }
+.page button { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.page button:focus-visible { outline:3px solid var(--role-dark); outline-offset:3px; }
+.page button:disabled { opacity:.45; cursor:default; }
+.header button,.actions button,.practice > button:first-child { width:40px; height:40px; border-radius:50%; border:var(--line); display:grid; place-items:center; background:var(--paper); color:var(--ink); flex-shrink:0; transition:background .15s; }
+.header button:hover,.actions button:hover,.practice > button:first-child:hover { background:var(--role-light); }
+.photo { position:relative; flex:none; margin:0 auto; border-radius:16px; outline:var(--line); outline-offset:-1px; }
+.photo img { width:100%; height:100%; object-fit:contain; display:block; border-radius:16px; }
+.roles { flex-shrink:0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
+.roles button { display:flex; flex-direction:column; align-items:center; font-size:clamp(10px,2.4cqw,14px); font-weight:650; gap:4px; line-height:1.3; }
+.circle { display:block; width:clamp(34px,min(10cqw,7dvh),56px); aspect-ratio:1; border-radius:50%; background:var(--role-light); overflow:hidden; border:2px solid var(--ink); }
+.circle svg { width:100%; height:100%; }
+.selected .circle { background:var(--role-main); border-color:var(--ink); box-shadow:0 2px 0 var(--ink); }
+.selected { color:var(--ink); }
+.replyBox { flex-shrink:0; padding:clamp(9px,1.6dvh,16px); border-radius:18px; background:var(--role-main); border:var(--line); }
+.replyBox p { text-align:center; font-size:clamp(14px,min(3.8cqw,2.5dvh),21px); font-weight:650; line-height:1.4; overflow-wrap:anywhere; }
+.learningWord { text-decoration-color:var(--ink); text-decoration-thickness:2px; text-underline-offset:4px; }
+.actions { flex-shrink:0; display:flex; align-items:center; justify-content:space-between; }
+.actionRight { display:flex; gap:10px; }
+.actions .saved { color:var(--ink); background:var(--role-main); }
+.saved svg { fill:var(--brand-yellow); }
+.practice { display:flex; align-items:center; gap:10px; flex-shrink:0; margin-top:auto; }
+.tryButton { height:44px; border-radius:24px; border:var(--line); background:var(--role-main); color:var(--ink); flex:1; font-size:16px; font-weight:750; box-shadow:var(--button-shadow); }
+.tryButton:hover { background:var(--role-main); filter:brightness(1.03); }
+.photoLabel { position:absolute; max-width:43.7%; font-size:clamp(13.225px,3.04175cqw,18.515px); font-weight:700; background:none; border:0; perspective:600px; user-select:none; touch-action:none; cursor:grab!important; z-index:1; }
+.cardInner { display:grid; transform-style:preserve-3d; transition:transform .4s; }
+.flipped .cardInner { transform:rotateY(180deg); }
+.cardFront,.cardBack { grid-area:1/1; display:flex; align-items:center; justify-content:center; padding:8.05px 13.225px; background:var(--card-color,var(--role-main)); border:1.5px solid var(--ink); border-radius:11.5px; box-shadow:1px 2px 0 var(--ink); backface-visibility:hidden; overflow-wrap:anywhere; }
 
-.roleSelector {
-  display: flex;
-  justify-content: space-between;
-  margin: 20px 0;
-  padding: 10px;
-  background: #f5f5f5;
-  border-radius: 10px;
-}
+.awsCard { --card-color:var(--role-light); }
+.reading .cardFront { animation:wordSpeaking .45s ease-in-out infinite; }
+@keyframes wordSpeaking { 25% { transform:rotate(-3deg); } 75% { transform:rotate(3deg); } }
+.notice { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); padding:10px 18px; background:var(--ink); color:white; z-index:100; border-radius:14px; font-size:14px; }
+.srOnly { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+@media(max-height:500px) { .canvas { gap:4px; padding-top:4px; padding-bottom:6px; } .header { height:28px; } .header h1 { font-size:18px; } .header button,.actions button,.practice > button:first-child { width:28px; height:28px; border-radius:10px; } .circle { width:26px; } .roles button { font-size:10px; gap:1px; } .replyBox { padding:5px 10px; } .replyBox p { font-size:12px; line-height:1.25; } .tryButton { height:30px; font-size:14px; } }
+@media(prefers-reduced-motion:reduce) { .cardInner { transition:none; } .reading .cardFront { animation:none; } }
 
-.roleButton {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  width: 70px;
-  text-align: center;
-}
+.tryButton { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.tryButton:disabled,.tryButton:disabled:hover { background:#f0f1ec; color:#8b9083; border-color:#d8dbd1; box-shadow:none; opacity:1; }
+.practice > button:disabled:hover { background:#f0f1ec; transform:none; }
+.tryButton.recording { background:var(--role-dark); box-shadow:var(--button-shadow); color:#fff; }
 
-.roleCircle {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: #ddd;
-  margin-bottom: 8px;
-  transition: all 0.3s ease;
-}
+.sentenceButton { display:block; width:100%; padding:0; color:inherit; background:transparent; border:0; perspective:1000px; }
+.sentenceFace { display:flex; align-items:center; justify-content:center; }
+.replyBox { perspective:1000px; }
+.replyBox:has(.sentenceButton) { padding:0; background:transparent; border:0; }
+.sentenceFace { padding:clamp(9px,1.6dvh,16px); border:var(--line); border-radius:18px; background:var(--role-main); }
 
-.roleButton.selected .roleCircle {
-  background: #f97316; /* Orange color */
-}
-
-.roleName {
-  font-size: 12px;
-  color: #666;
-  margin-top: 4px;
-  white-space: nowrap;
-}
-
-.roleButton.selected .roleName {
-  color: #f97316;
-  font-weight: 500;
-}
-
-.analyzing {
-  text-align: center;
-  padding: 20px;
-  color: #666;
-}
-
-.result {
-  margin-top: 20px;
-  padding: 20px;
-  background: #fff;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.description {
-  font-size: 16px;
-  line-height: 1.6;
-  margin-bottom: 15px;
-}
-
-.keywords {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 15px;
-}
-
-.keyword {
-  background: #f0f0f0;
-  padding: 4px 12px;
-  border-radius: 16px;
-  font-size: 14px;
-  color: #666;
-}
-
-.scene {
-  font-size: 14px;
-  color: #888;
-}
-
-.error {
-  margin: 10px 0;
-  padding: 12px;
-  background-color: #fee2e2;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  color: #dc2626;
-  font-size: 14px;
-  text-align: center;
-} 
+.practiceLabel { display:flex; align-items:center; justify-content:center; gap:22px; }
+.practiceHint { font-size:12px; font-weight:650; letter-spacing:.5px; }
+@media(max-width:360px) { .practiceLabel { gap:16px; } }

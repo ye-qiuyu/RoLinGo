@@ -1,3 +1,4 @@
+import { selectWordCards } from '../utils/selectWordCards';
 import { Detection, Role, RoleReplies, TranslatedKeyword, VisionAnalysisResult } from '../types';
 
 const SIMILAR_KEYWORDS_GROUPS = [
@@ -26,7 +27,7 @@ interface VisionResponse {
   translations: TranslatedKeyword[];
   roleReplies: RoleReplies;
 }
-const roleIds: Role[] = ['Robot', 'RealPerson', 'ProProfessor', 'SmallTalker', 'FunnyBone'];
+const roleIds: Role[] = ['Robot', 'RealPerson', 'ProProfessor', 'Poet', 'FunnyBone'];
 
 async function requestAnalysis(image: string): Promise<VisionAnalysisResult> {
   const response = await fetch('http://localhost:3000/api/vision', {
@@ -37,14 +38,13 @@ async function requestAnalysis(image: string): Promise<VisionAnalysisResult> {
   const result: VisionResponse = await response.json();
   if (!response.ok) throw new Error(result.details || result.error || `服务器错误 (${response.status})`);
   if (!result.optimized || !result.roleReplies || !Array.isArray(result.translations) ||
-      roleIds.some(role => !Array.isArray(result.roleReplies[role]) || result.roleReplies[role].length !== 3)) {
+      roleIds.some(role => !Array.isArray(result.roleReplies[role]) || result.roleReplies[role].length !== 3 || result.roleReplies[role].some(reply => typeof reply.translation !== 'string' || !reply.translation.trim()))) {
     throw new Error('服务器未返回完整的 15 条角色回复');
   }
-  const detection = filterSimilarKeywords(result.detection || []);
-  const awsKeywords = new Set(detection.map(item => item.keyword.toLowerCase()));
+  const { detection, keywords } = selectWordCards(filterSimilarKeywords(result.detection || []), result.optimized.keywords);
   return {
     description: result.roleReplies.RealPerson[0].description,
-    keywords: result.optimized.keywords.filter(keyword => !awsKeywords.has(keyword.toLowerCase())),
+    keywords,
     scene: result.optimized.scene,
     detection,
     translations: result.translations,

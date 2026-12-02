@@ -2,7 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Shared visual language: ink outlines, white space and the logo's bold colors. */
 :root {
+  --ink:#191b16;
+  --paper:#ffffff;
+  --brand-green:#a9ce52;
+  --brand-yellow:#ffbf00;
+  --brand-orange:#ff6017;
+  --brand-wash:#eff6df;
+  --muted:#62675a;
+  --line:2px solid var(--ink);
+  --button-shadow:0 3px 0 var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
     Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
