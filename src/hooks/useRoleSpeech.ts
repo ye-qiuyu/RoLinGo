@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Role } from '../types';
 export function useRoleSpeech(role: Role, text: string | undefined, onNotice: (message:string)=>void) {
@@ -27,7 +28,7 @@ export function useRoleSpeech(role: Role, text: string | undefined, onNotice: (m
       let url=cache.current.get(key);
       if(!url){
         const controller=new AbortController();request.current=controller;
-        const response=await fetch('http://localhost:3000/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,text}),signal:controller.signal});
+        const response=await fetch(`${API_BASE_URL}/api/tts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,text}),signal:controller.signal});
         if(!response.ok){const data=await response.json();throw new Error(data.error||'语音生成失败');}
         const blob=await response.blob();
         if(current!==generation.current)return;

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 export const isImageValid = (file: File): boolean => {
   // 检查文件大小（20MB）
   const maxSize = 20 * 1024 * 1024; // 20MB in bytes
@@ -68,7 +69,7 @@ async function convertHeicToJpeg(file: File): Promise<string> {
     formData.append('image', file);
 
     console.log('发送请求到服务器...');
-    const response = await fetch('http://localhost:3000/api/convert-heic', {
+    const response = await fetch(`${API_BASE_URL}/api/convert-heic`, {
       method: 'POST',
       body: formData
     });

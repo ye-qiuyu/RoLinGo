@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { selectWordCards } from '../utils/selectWordCards';
 import { Detection, Role, RoleReplies, TranslatedKeyword, VisionAnalysisResult } from '../types';
 
@@ -30,7 +31,7 @@ interface VisionResponse {
 const roleIds: Role[] = ['Robot', 'RealPerson', 'ProProfessor', 'Poet', 'FunnyBone'];
 
 async function requestAnalysis(image: string): Promise<VisionAnalysisResult> {
-  const response = await fetch('http://localhost:3000/api/vision', {
+  const response = await fetch(`${API_BASE_URL}/api/vision`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image }),

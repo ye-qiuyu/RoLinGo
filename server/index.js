@@ -4,7 +4,7 @@ require('dotenv').config();
 console.log('AWS 配置检查：', {
   accessKeyId: process.env.AWS_ACCESS_KEY_ID ? '已设置' : '未设置',
   secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ? '已设置' : '未设置',
-  region: 'us-east-2'
+  region: process.env.AWS_REGION || 'us-east-2'
 });
 
 const express = require('express');
@@ -39,7 +39,8 @@ const upload = multer({
 
 // 配置 CORS
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174'],
+  origin: (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174')
+    .split(',').map(origin => origin.trim()).filter(Boolean),
   methods: ['GET', 'POST'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
@@ -64,7 +65,7 @@ const openaiClient = new OpenAI({
 
 // AWS Rekognition 客户端配置
 const rekognitionClient = new RekognitionClient({
-  region: 'us-east-2',
+  region: process.env.AWS_REGION || 'us-east-2',
   credentials: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || ''

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 export async function optimizeImage(file: File): Promise<Blob> {
   if (file.type === 'image/heic') {
     return await convertHeicToJpeg(file);
@@ -10,7 +11,7 @@ async function convertHeicToJpeg(file: File): Promise<Blob> {
     const formData = new FormData();
     formData.append('image', file);
 
-    const response = await fetch('http://localhost:3000/api/convert-heic', {
+    const response = await fetch(`${API_BASE_URL}/api/convert-heic`, {
       method: 'POST',
       body: formData
     });

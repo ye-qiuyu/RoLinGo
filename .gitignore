@@ -1,6 +1,11 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 .DS_Store
 *.log
-.env.local
+server/uploads/
+.venv/
+__pycache__/
+/openai/
