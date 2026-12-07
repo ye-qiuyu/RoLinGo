@@ -2,6 +2,8 @@
 
 Turn your photos into spoken English practice with five distinct characters. Recognize objects, compare ways to describe a scene, listen to examples, and record yourself speaking.
 
+![RoLinGo](docs/assets/cover.png)
+
 [Watch the demo](https://youtu.be/Xs2w5vt2z48)
 
 ## Features
